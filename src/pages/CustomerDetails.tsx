@@ -3,10 +3,11 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { Customer, Attachment, LeadStatus } from '../types/crm';
 import { cn, getStatusColor } from '../lib/utils';
+import { deleteAttachment, deleteLead } from '../lib/attachments';
 import { 
   ArrowLeft, Edit2, MapPin, Phone, FileText, ExternalLink, 
   Upload, X, Check, AlertCircle, Share2, Navigation, Eye, Download,
-  ChevronDown, CircleDashed, Activity, Truck, CheckCircle, XCircle, Copy, Zap
+  ChevronDown, CircleDashed, Activity, Truck, CheckCircle, XCircle, Copy, Zap, Trash2, Loader2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -44,6 +45,8 @@ export default function CustomerDetails() {
   const [otherReason, setOtherReason] = useState('');
   const [isKwOpen, setIsKwOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deletingLead, setDeletingLead] = useState(false);
 
   useEffect(() => {
     if (id) {
@@ -187,6 +190,35 @@ export default function CustomerDetails() {
     
     if (data?.publicUrl) {
       window.open(data.publicUrl, '_blank', 'noopener,noreferrer');
+    }
+  };
+
+  const handleDeleteAttachment = async (attachment: Attachment) => {
+    if (!window.confirm(`Delete "${attachment.file_name}"? The file will be permanently removed.`)) return;
+    setDeletingId(attachment.id);
+    try {
+      await deleteAttachment(attachment);
+      setAttachments(prev => prev.filter(a => a.id !== attachment.id));
+    } catch (err: any) {
+      alert(err.message || 'Failed to delete document.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const handleDeleteLead = async () => {
+    if (!customer) return;
+    const docNote = attachments.length > 0
+      ? ` and its ${attachments.length} attached document${attachments.length === 1 ? '' : 's'}`
+      : '';
+    if (!window.confirm(`Delete lead "${customer.name}"${docNote}? This cannot be undone.`)) return;
+    setDeletingLead(true);
+    try {
+      await deleteLead(customer.id);
+      navigate('/', { replace: true });
+    } catch (err: any) {
+      alert(err.message || 'Failed to delete lead.');
+      setDeletingLead(false);
     }
   };
 
@@ -381,6 +413,14 @@ Status: ${customer.status}${customer.kilo_watt ? `\nKW Preference: ${customer.ki
                       >
                         <Download size={20} />
                       </button>
+                      <button 
+                        onClick={() => handleDeleteAttachment(file)}
+                        disabled={deletingId === file.id}
+                        className="p-3 text-red-500 hover:bg-red-50 rounded-xl transition-all disabled:opacity-50"
+                        title="Delete File"
+                      >
+                        {deletingId === file.id ? <Loader2 size={20} className="animate-spin" /> : <Trash2 size={20} />}
+                      </button>
                     </div>
                   </div>
                 ))
@@ -427,6 +467,15 @@ Status: ${customer.status}${customer.kilo_watt ? `\nKW Preference: ${customer.ki
                 <span>Copy Details</span>
               </>
             )}
+          </button>
+
+          <button 
+            onClick={handleDeleteLead}
+            disabled={deletingLead}
+            className="flex items-center justify-center gap-3 bg-white text-red-600 border-2 border-red-100 font-bold py-4 rounded-2xl hover:bg-red-50 active:scale-[0.98] transition-all disabled:opacity-50"
+          >
+            {deletingLead ? <Loader2 size={20} className="animate-spin" /> : <Trash2 size={20} />}
+            {deletingLead ? 'Deleting...' : 'Delete Lead'}
           </button>
         </div>
 
